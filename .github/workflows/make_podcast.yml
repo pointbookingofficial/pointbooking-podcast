@@ -14,10 +14,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg
+      - name: Install FFmpeg and Fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -25,22 +25,25 @@ jobs:
           python-version: "3.11"
 
       - name: Install Python dependencies
-        run: pip install edge-tts beautifulsoup4 mutagen requests
+        run: pip install edge-tts beautifulsoup4 mutagen requests pillow
 
-      - name: Generate MP3 and Update Podcast RSS
+      - name: Generate MP3 (GitHub Releases), Banner and Update RSS
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPS_SCRIPT_WEBHOOK: ${{ secrets.APPS_SCRIPT_WEBHOOK }}
           WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
           PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
         run: python scripts/build_podcast.py
 
-      - name: Commit and Push MP3 + feed.xml
+      - name: Commit and Push Banners + feed.xml
         run: |
+          echo "=== DUNG LƯỢNG REPO HIỆN TẠI ==="
+          du -sh covers/ . || true
           git config user.name "Podcast Automation Bot"
           git config user.email "bot@pointbookingofficial.com"
-          git add episodes/ feed.xml
+          git add covers/ cover.jpg feed.xml
           if ! git diff --cached --quiet; then
-            git commit -m "Add new podcast episode"
+            git commit -m "Update podcast RSS & episode banner"
             git pull --rebase
             git push
           fi
