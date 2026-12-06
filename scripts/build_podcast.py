@@ -1,29 +1,37 @@
-import html
 import os
 import re
+import html
 import json
 import asyncio
+import textwrap
 import subprocess
 import unicodedata
 from datetime import datetime, timezone
 from email.utils import format_datetime
+from urllib.parse import quote
 import xml.etree.ElementTree as ET
 import requests
 import edge_tts
 from bs4 import BeautifulSoup
 from mutagen.mp3 import MP3
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 # =======================================================
-# CẤU HÌNH KÊNH PODCAST CỦA BẠN (SỬA CHO ĐÚNG TÊN GITHUB)
+# CẤU HÌNH KÊNH PODCAST CỦA BẠN
 # =======================================================
 PAGES_BASE_URL = "https://pointbookingofficial.github.io/pointbooking-podcast"
+CHANNEL_COVER_SOURCE_URL = "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgedsDdqBRSfGhyu7HYwhitEhK3iJjRyy2_MrOEyOy9GHzILf-IShLfzqmD4HS-bbWGWH-Mcr7W9Y17Vp9aoFuc19msLW5mlcIlyuBSF8oC_OU1XHXBQ2EkLFmw6_78G7KHYrsHTME2qSdhqntBnBVC8smw5th0SjdJ_dhgRGA84zGgEIbsV8QkON0lJ7e5/w640-h640/banner-postcast.png"
+
 PODCAST_TITLE = "Point Booking Travel Audio Guides"
 PODCAST_AUTHOR = "Point Booking Official"
-PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # Email quản trị RSS (Apple Podcasts yêu cầu)
+PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # <-- Điền Gmail thật để nhận mã OTP từ YouTube/Spotify
 PODCAST_DESC = "Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam."
-VOICE_NAME = "en-US-AvaNeural"  # Hoặc "en-US-AndrewNeural" (giọng Nam)
-VOICE_RATE = "-5%"              # Hơi chậm nhẹ cho người khiếm thị dễ nghe
-MP3_BITRATE = "64k"             # Giọng nói mono 64k cực nhẹ (~2.3MB / 5 phút), vẫn trong vắt
+
+VOICE_NAME = "en-US-AvaNeural"
+MP3_BITRATE = "64k"             # Lưu ở Releases rất rộng nên giữ 64k cho giọng ấm mượt (hoặc đổi 48k nếu muốn nhẹ hơn)
+COVER_SIZE = 1400
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT_REG_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 
 def notify_sheet(payload, status, audio_url=""):
@@ -49,29 +57,121 @@ def slugify(text):
     return text[:80] or f"episode-{int(datetime.now().timestamp())}"
 
 
+def upgrade_blogger_image_url(url, target_size="s0"):
+    upgraded = re.sub(r"/(?:s\d+|w\d+-h\d+)(?:-[a-zA-Z0-9_-]+)?/", f"/{target_size}/", url)
+    upgraded = re.sub(r"=(?:s\d+|w\d+-h\d+)(?:-[a-zA-Z0-9_-]+)?$", f"={target_size}", upgraded)
+    return upgraded
+
+
+def download_image_bytes(url):
+    headers = {"User-Agent": "Mozilla/5.0"}
+    candidates = [upgrade_blogger_image_url(url, "s0"), upgrade_blogger_image_url(url, "s1600"), url]
+    for candidate in list(dict.fromkeys(candidates)):
+        if not candidate:
+            continue
+        try:
+            r = requests.get(candidate, headers=headers, timeout=15)
+            if r.status_code == 200 and len(r.content) > 2000:
+                return r.content
+        except Exception:
+            pass
+    return None
+
+
+def ensure_channel_cover(cover_path="cover.jpg"):
+    if os.path.exists(cover_path):
+        return
+    raw_bytes = download_image_bytes(CHANNEL_COVER_SOURCE_URL)
+    if not raw_bytes:
+        print("⚠️ Không tải được ảnh Cloudinary làm cover.jpg")
+        return
+    tmp_raw = "tmp_channel_cover_raw"
+    with open(tmp_raw, "wb") as f:
+        f.write(raw_bytes)
+    with Image.open(tmp_raw) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        sq = ImageOps.fit(im, (COVER_SIZE, COVER_SIZE), method=Image.LANCZOS, centering=(0.5, 0.5))
+        sq.save(cover_path, "JPEG", quality=90, optimize=True)
+    print(f"✅ Đã tạo ảnh bìa kênh chuẩn 1400x1400: {cover_path}")
+
+
+def build_episode_banner(image_url, title, out_jpg_path):
+    os.makedirs(os.path.dirname(out_jpg_path), exist_ok=True)
+    raw_bytes = download_image_bytes(image_url) if image_url else None
+    if not raw_bytes:
+        raw_bytes = download_image_bytes(CHANNEL_COVER_SOURCE_URL)
+
+    if not raw_bytes:
+        canvas = Image.new("RGBA", (COVER_SIZE, COVER_SIZE), (18, 28, 46, 255))
+    else:
+        tmp_ep = "tmp_ep_img"
+        with open(tmp_ep, "wb") as f:
+            f.write(raw_bytes)
+        with Image.open(tmp_ep) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            sq = ImageOps.fit(im, (COVER_SIZE, COVER_SIZE), method=Image.LANCZOS, centering=(0.5, 0.5))
+            canvas = sq.convert("RGBA")
+
+        overlay = Image.new("RGBA", (COVER_SIZE, COVER_SIZE), (0, 0, 0, 0))
+        odraw = ImageDraw.Draw(overlay)
+        for y in range(280):
+            alpha = int(150 * (1 - y / 280))
+            odraw.line([(0, y), (COVER_SIZE, y)], fill=(0, 0, 0, alpha))
+        for i in range(780):
+            y = COVER_SIZE - 780 + i
+            alpha = int(215 * (i / 780))
+            odraw.line([(0, y), (COVER_SIZE, y)], fill=(0, 0, 0, alpha))
+        canvas = Image.alpha_composite(canvas, overlay)
+
+    draw = ImageDraw.Draw(canvas)
+    font_badge = ImageFont.truetype(FONT_PATH, 34)
+    font_title = ImageFont.truetype(FONT_PATH, 68)
+    sub_font_path = FONT_REG_PATH if os.path.exists(FONT_REG_PATH) else FONT_PATH
+    font_sub = ImageFont.truetype(sub_font_path, 34)
+
+    badge_text = "POINT BOOKING  •  AUDIO GUIDE"
+    bb = draw.textbbox((0, 0), badge_text, font=font_badge)
+    bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+    bx, by = 80, 76
+    draw.rounded_rectangle(
+        [(bx, by), (bx + bw + 56, by + bh + 32)],
+        radius=26,
+        fill=(0, 0, 0, 90),
+        outline=(255, 255, 255, 235),
+        width=3
+    )
+    draw.text((bx + 28, by + 14), badge_text, font=font_badge, fill=(255, 255, 255, 255))
+
+    wrapped = textwrap.wrap(title, width=28)[:4]
+    line_h = 84
+    start_y = COVER_SIZE - 160 - len(wrapped) * line_h
+    for line in wrapped:
+        draw.text((83, start_y + 3), line, font=font_title, fill=(0, 0, 0, 220))
+        draw.text((80, start_y), line, font=font_title, fill=(255, 255, 255, 255))
+        start_y += line_h
+
+    draw.text((80, COVER_SIZE - 105), "Full Article Reading  |  pointbookingofficial.com", font=font_sub, fill=(225, 235, 245, 235))
+    canvas.convert("RGB").save(out_jpg_path, "JPEG", quality=85, optimize=True)
+
+
 def is_heading_line(line):
-    """Tự nhận diện đề mục ngay trên văn bản thuần (không cần thẻ HTML)."""
     s = line.strip()
     if not s or len(s) > 110:
         return False
-    # 1. Dạng đánh số mục: "1. What Is Christmas..." hoặc "2) Best Places..."
     if re.match(r"^\d+[\.\)]\s+\S", s):
         return True
-    # 2. Câu hỏi ngắn làm tiêu đề mục
     if s.endswith("?") and len(s.split()) <= 15:
         return True
-    # 3. Dòng tiêu đề ngắn (<= 12 từ) không kết thúc bằng dấu chấm/phẩy/hai chấm
     if len(s.split()) <= 12 and s[-1] not in ".,;:!":
         return True
     return False
 
 
 def clean_content_for_accessibility(raw_content):
-    """Tách rõ từng khối ('heading' hoặc 'body') từ cả HTML lẫn văn bản thuần."""
     if not raw_content:
         return []
 
-    raw_items = []  # list of (kind, text)
+    raw_items = []
 
     if "<" in raw_content and ">" in raw_content:
         soup = BeautifulSoup(raw_content, "html.parser")
@@ -128,10 +228,8 @@ def clean_content_for_accessibility(raw_content):
 
 
 def group_chunks(blocks, max_chars=1400):
-    """Tách riêng Heading (để nhấn giọng + nghỉ rõ), chỉ gom các đoạn Body liền kề."""
     chunks = []
     current_body = ""
-
     for kind, text in blocks:
         if kind == "heading":
             if current_body:
@@ -145,7 +243,6 @@ def group_chunks(blocks, max_chars=1400):
                 if current_body:
                     chunks.append(("body", current_body))
                 current_body = text
-
     if current_body:
         chunks.append(("body", current_body))
     return chunks
@@ -155,7 +252,6 @@ async def synthesize_chunks(title, chunks, tmp_dir):
     os.makedirs(tmp_dir, exist_ok=True)
     audio_files = []
 
-    # 1. Đọc Tiêu đề bài viết (chậm rõ, cao độ ấm, nghỉ 0.8s)
     title_text = title.strip()
     if title_text and title_text[-1] not in ".!?":
         title_text += "."
@@ -163,15 +259,12 @@ async def synthesize_chunks(title, chunks, tmp_dir):
     await edge_tts.Communicate(title_text, VOICE_NAME, rate="-8%", pitch="+2Hz").save(title_mp3)
     audio_files.append(("speech", title_mp3, 0.8))
 
-    # 2. Đọc lần lượt Đề mục và Nội dung với tốc độ & khoảng nghỉ riêng
     for idx, (kind, text) in enumerate(chunks, start=1):
         out_mp3 = os.path.join(tmp_dir, f"part_{idx:03d}.mp3")
         if kind == "heading":
-            # Đề mục: đọc chậm hơn nhẹ (-9%) + nâng nhẹ tông (+2Hz) cho nổi bật, nghỉ 0.55s sau đề mục
             await edge_tts.Communicate(text, VOICE_NAME, rate="-9%", pitch="+2Hz").save(out_mp3)
             audio_files.append(("speech", out_mp3, 0.55))
         else:
-            # Nội dung chính: tốc độ tự nhiên dễ nghe (-4%), nghỉ 0.4s
             await edge_tts.Communicate(text, VOICE_NAME, rate="-4%", pitch="+0Hz").save(out_mp3)
             audio_files.append(("speech", out_mp3, 0.4))
 
@@ -179,7 +272,6 @@ async def synthesize_chunks(title, chunks, tmp_dir):
 
 
 def build_final_mp3(audio_items, output_mp3, tmp_dir):
-    """Chuyển sang WAV đồng nhất + chèn khoảng nghỉ + nén 1 lần ra MP3 64kbps mono siêu nhẹ."""
     concat_list_path = os.path.join(tmp_dir, "concat.txt")
     wav_entries = []
 
@@ -191,7 +283,6 @@ def build_final_mp3(audio_items, output_mp3, tmp_dir):
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         wav_entries.append(os.path.abspath(wav_path))
 
-        # Tạo file khoảng nghỉ (silence)
         if pause_sec > 0:
             sil_path = os.path.join(tmp_dir, f"sil_{idx:03d}.wav")
             subprocess.run([
@@ -215,15 +306,73 @@ def build_final_mp3(audio_items, output_mp3, tmp_dir):
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def upload_mp3_to_github_release(mp3_path, asset_name):
+    """Đẩy file MP3 vào GitHub Releases (không tốn dung lượng Git/GitHub Pages)."""
+    token = os.environ["GITHUB_TOKEN"]
+    repo = os.environ["GITHUB_REPOSITORY"]
+    tag = f"podcast-{datetime.now(timezone.utc).year}"
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+    }
+
+    # 1. Lấy Release theo năm (hoặc tạo mới nếu chưa có)
+    rel_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    rel_res = requests.get(rel_url, headers=headers, timeout=20)
+
+    if rel_res.status_code == 404:
+        create_res = requests.post(
+            f"https://api.github.com/repos/{repo}/releases",
+            headers=headers,
+            json={
+                "tag_name": tag,
+                "name": f"Podcast Audio Episodes ({datetime.now(timezone.utc).year})",
+                "body": "Automated MP3 episodes hosted via GitHub Releases.",
+                "draft": False,
+                "prerelease": False
+            },
+            timeout=20
+        )
+        create_res.raise_for_status()
+        release_data = create_res.json()
+    else:
+        rel_res.raise_for_status()
+        release_data = rel_res.json()
+
+    release_id = release_data["id"]
+
+    # 2. Nếu file cùng tên đã tồn tại trong Release -> xóa cũ trước khi up mới
+    for asset in release_data.get("assets", []):
+        if asset.get("name") == asset_name:
+            del_url = f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}"
+            requests.delete(del_url, headers=headers, timeout=20)
+
+    # 3. Upload file MP3 lên Release
+    upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={quote(asset_name)}"
+    upload_headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "Content-Type": "audio/mpeg"
+    }
+    with open(mp3_path, "rb") as f:
+        up_res = requests.post(upload_url, headers=upload_headers, data=f.read(), timeout=120)
+    up_res.raise_for_status()
+
+    download_url = up_res.json()["browser_download_url"]
+    print(f"🚀 Đã upload lên GitHub Releases: {download_url}")
+    return download_url
+
+
 def update_podcast_rss(feed_path, episode):
-    """Tạo mới hoặc cập nhật tập mới lên đầu file feed.xml chuẩn Spotify & Apple Podcasts."""
     ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd"
     ATOM_NS = "http://www.w3.org/2005/Atom"
     ET.register_namespace("itunes", ITUNES_NS)
     ET.register_namespace("atom", ATOM_NS)
 
     feed_url = f"{PAGES_BASE_URL.rstrip('/')}/feed.xml"
-    cover_url = f"{PAGES_BASE_URL.rstrip('/')}/cover.jpg"
+    channel_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/cover.jpg"
 
     if os.path.exists(feed_path):
         tree = ET.parse(feed_path)
@@ -241,7 +390,7 @@ def update_podcast_rss(feed_path, episode):
         })
         ET.SubElement(channel, f"{{{ITUNES_NS}}}author").text = PODCAST_AUTHOR
         ET.SubElement(channel, f"{{{ITUNES_NS}}}explicit").text = "false"
-        ET.SubElement(channel, f"{{{ITUNES_NS}}}image", {"href": cover_url})
+        ET.SubElement(channel, f"{{{ITUNES_NS}}}image", {"href": channel_cover_url})
         owner = ET.SubElement(channel, f"{{{ITUNES_NS}}}owner")
         ET.SubElement(owner, f"{{{ITUNES_NS}}}name").text = PODCAST_AUTHOR
         ET.SubElement(owner, f"{{{ITUNES_NS}}}email").text = PODCAST_EMAIL
@@ -249,7 +398,6 @@ def update_podcast_rss(feed_path, episode):
         ET.SubElement(cat, f"{{{ITUNES_NS}}}category", {"text": "Places & Travel"})
         tree = ET.ElementTree(rss)
 
-    # Xóa item cũ nếu trùng GUID (để cập nhật lại sạch)
     for old_item in list(channel.findall("item")):
         g = old_item.find("guid")
         if g is not None and g.text == episode["guid"]:
@@ -268,8 +416,9 @@ def update_podcast_rss(feed_path, episode):
     })
     ET.SubElement(item, f"{{{ITUNES_NS}}}duration").text = str(episode["duration_sec"])
     ET.SubElement(item, f"{{{ITUNES_NS}}}explicit").text = "false"
+    if episode.get("cover_url"):
+        ET.SubElement(item, f"{{{ITUNES_NS}}}image", {"href": episode["cover_url"]})
 
-    # Chèn tập mới ngay sau phần thông tin channel (trên cùng danh sách item)
     first_item_idx = next((i for i, el in enumerate(list(channel)) if el.tag == "item"), len(list(channel)))
     channel.insert(first_item_idx, item)
 
@@ -281,10 +430,18 @@ def main():
     payload = json.loads(os.environ["PAYLOAD_JSON"])
     try:
         post_id = str(payload.get("post_id") or payload.get("row"))
-        title = str(payload.get("title", "Audio Travel Guide")).strip()
+        title = html.unescape(str(payload.get("title", "Audio Travel Guide")).strip())
         post_url = str(payload.get("url", "")).strip()
-        description = str(payload.get("description", "")).strip() or title
+        description = html.unescape(str(payload.get("description", "")).strip() or title)
         full_content = str(payload.get("full_content", "")).strip()
+        image_url = str(payload.get("image_url", "")).strip()
+
+        ensure_channel_cover("cover.jpg")
+
+        slug = slugify(title)
+        ep_cover_rel = f"covers/{post_id}-{slug}.jpg"
+        build_episode_banner(image_url, title, ep_cover_rel)
+        ep_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/{ep_cover_rel}"
 
         blocks = clean_content_for_accessibility(full_content)
         if not blocks:
@@ -294,18 +451,22 @@ def main():
         tmp_dir = "tmp_audio"
         audio_items = asyncio.run(synthesize_chunks(title, chunks, tmp_dir))
 
-        slug = slugify(title)
-        mp3_rel_path = f"episodes/{post_id}-{slug}.mp3"
-        build_final_mp3(audio_items, mp3_rel_path, tmp_dir)
+        mp3_filename = f"{post_id}-{slug}.mp3"
+        local_mp3_path = f"tmp_episodes/{mp3_filename}"
+        build_final_mp3(audio_items, local_mp3_path, tmp_dir)
 
-        mp3_info = MP3(mp3_rel_path)
+        mp3_info = MP3(local_mp3_path)
         duration_sec = int(round(mp3_info.info.length))
-        file_size = os.path.getsize(mp3_rel_path)
-        audio_url = f"{PAGES_BASE_URL.rstrip('/')}/{mp3_rel_path}"
+        file_size = os.path.getsize(local_mp3_path)
 
-        show_notes = description
+        # Upload MP3 thẳng lên GitHub Releases (không lưu vào Repo Git)
+        audio_url = upload_mp3_to_github_release(local_mp3_path, mp3_filename)
+
+        preview_text = " ".join(text for _, text in blocks[:8])[:2500]
+        show_notes = description if len(description) >= 600 else f"{description}\n\nHighlights in this episode:\n{preview_text}"
         if post_url and post_url not in show_notes:
-            show_notes = f"{show_notes}\n\nRead original article: {post_url}".strip()
+            show_notes = f"{show_notes}\n\nRead full article: {post_url}".strip()
+        show_notes = show_notes[:3800]
 
         update_podcast_rss("feed.xml", {
             "guid": f"pointbooking-audio-{post_id}",
@@ -313,6 +474,7 @@ def main():
             "link": post_url,
             "description": show_notes,
             "audio_url": audio_url,
+            "cover_url": ep_cover_url,
             "file_size": file_size,
             "duration_sec": duration_sec,
             "pub_date": format_datetime(datetime.now(timezone.utc))
