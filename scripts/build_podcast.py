@@ -56,6 +56,10 @@ def clean_content_for_accessibility(raw_content):
 
     if "<" in raw_content and ">" in raw_content:
         soup = BeautifulSoup(raw_content, "html.parser")
+        # Nếu tìm thấy đúng thẻ thân bài #postBody -> chỉ giữ lại đúng phần bên trong nó
+        post_body = soup.find(id="postBody") or soup.find(class_=re.compile(r"\bpost-body\b"))
+        if post_body:
+             soup = post_body
 
         # Xóa thẻ media, script và nút bấm
         for tag in soup(["img", "figure", "figcaption", "picture", "svg", "video", "audio",
