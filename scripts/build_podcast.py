@@ -23,7 +23,7 @@ PAGES_BASE_URL = "https://pointbookingofficial.github.io/pointbooking-podcast"
 CHANNEL_COVER_SOURCE_URL = "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgedsDdqBRSfGhyu7HYwhitEhK3iJjRyy2_MrOEyOy9GHzILf-IShLfzqmD4HS-bbWGWH-Mcr7W9Y17Vp9aoFuc19msLW5mlcIlyuBSF8oC_OU1XHXBQ2EkLFmw6_78G7KHYrsHTME2qSdhqntBnBVC8smw5th0SjdJ_dhgRGA84zGgEIbsV8QkON0lJ7e5/w640-h640/banner-postcast.png"
 CHANNEL_COVER_REL_PATH = "covers/channel-cover.jpg"  # Gom ảnh bìa kênh vào chung thư mục covers/
 
-PODCAST_TITLE = "Point Booking Travel Audio Guides"
+PODCAST_TITLE = "Point Booking Official | Travel Audio Guides"
 PODCAST_AUTHOR = "Point Booking Official"
 PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # <-- Điền Gmail thật để nhận mã OTP từ YouTube/Spotify
 PODCAST_DESC = "Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam."
@@ -133,7 +133,7 @@ def build_episode_banner(image_url, title, out_jpg_path):
     sub_font_path = FONT_REG_PATH if os.path.exists(FONT_REG_PATH) else FONT_PATH
     font_sub = ImageFont.truetype(sub_font_path, 34)
 
-    badge_text = "POINT BOOKING  •  AUDIO GUIDE"
+    badge_text = "POINT BOOKING OFFICIAL  |  AUDIO"
     bb = draw.textbbox((0, 0), badge_text, font=font_badge)
     bw, bh = bb[2] - bb[0], bb[3] - bb[1]
     bx, by = 80, 76
