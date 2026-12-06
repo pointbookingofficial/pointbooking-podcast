@@ -41,7 +41,7 @@ jobs:
           du -sh covers/ . || true
           git config user.name "Podcast Automation Bot"
           git config user.email "bot@pointbookingofficial.com"
-          git add covers/ cover.jpg feed.xml
+          git add covers/ feed.xml
           if ! git diff --cached --quiet; then
             git commit -m "Update podcast RSS & episode banner"
             git pull --rebase
