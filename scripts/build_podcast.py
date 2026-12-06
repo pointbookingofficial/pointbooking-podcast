@@ -81,6 +81,7 @@ def download_image_bytes(url):
 def ensure_channel_cover(cover_path="cover.jpg"):
     if os.path.exists(cover_path):
         return
+    os.makedirs(os.path.dirname(cover_path), exist_ok=True)
     raw_bytes = download_image_bytes(CHANNEL_COVER_SOURCE_URL)
     if not raw_bytes:
         print("⚠️ Không tải được ảnh Cloudinary làm cover.jpg")
@@ -372,7 +373,7 @@ def update_podcast_rss(feed_path, episode):
     ET.register_namespace("atom", ATOM_NS)
 
     feed_url = f"{PAGES_BASE_URL.rstrip('/')}/feed.xml"
-    channel_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/cover.jpg"
+    channel_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/covers/channel-cover.jpg"
 
     if os.path.exists(feed_path):
         tree = ET.parse(feed_path)
@@ -436,7 +437,7 @@ def main():
         full_content = str(payload.get("full_content", "")).strip()
         image_url = str(payload.get("image_url", "")).strip()
             print(f"DEBUG image_url nhận từ Sheet: '{image_url}'")
-        ensure_channel_cover("cover.jpg")
+        ensure_channel_cover("covers/channel-cover.jpg")
 
         slug = slugify(title)
         ep_cover_rel = f"covers/{post_id}-{slug}.jpg"
@@ -450,7 +451,11 @@ def main():
         chunks = group_chunks(blocks, max_chars=1400)
         tmp_dir = "tmp_audio"
         audio_items = asyncio.run(synthesize_chunks(title, chunks, tmp_dir))
-
+        
+        img_el = channel.find(f"{{{ITUNES_NS}}}image")
+            if img_el is not None:
+                img_el.set("href", channel_cover_url)
+                
         mp3_filename = f"{post_id}-{slug}.mp3"
         local_mp3_path = f"tmp_episodes/{mp3_filename}"
         build_final_mp3(audio_items, local_mp3_path, tmp_dir)
