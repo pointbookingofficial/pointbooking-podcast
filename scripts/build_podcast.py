@@ -435,7 +435,7 @@ def main():
         description = html.unescape(str(payload.get("description", "")).strip() or title)
         full_content = str(payload.get("full_content", "")).strip()
         image_url = str(payload.get("image_url", "")).strip()
-
+            print(f"DEBUG image_url nhận từ Sheet: '{image_url}'")
         ensure_channel_cover("cover.jpg")
 
         slug = slugify(title)
