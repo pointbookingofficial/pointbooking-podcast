@@ -1,0 +1,46 @@
+name: Build Audio Article & Update Podcast RSS
+
+on:
+  repository_dispatch:
+    types: [make_podcast_episode]
+
+permissions:
+  contents: write
+
+jobs:
+  build_podcast:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install edge-tts beautifulsoup4 mutagen requests
+
+      - name: Generate MP3 and Update Podcast RSS
+        env:
+          APPS_SCRIPT_WEBHOOK: ${{ secrets.APPS_SCRIPT_WEBHOOK }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
+        run: python scripts/build_podcast.py
+
+      - name: Commit and Push MP3 + feed.xml
+        run: |
+          git config user.name "Podcast Automation Bot"
+          git config user.email "bot@pointbookingofficial.com"
+          git add episodes/ feed.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Add new podcast episode"
+            git pull --rebase
+            git push
+          fi
