@@ -49,69 +49,105 @@ def slugify(text):
     return text[:80] or f"episode-{int(datetime.now().timestamp())}"
 
 
+def is_heading_line(line):
+    """Tự nhận diện đề mục ngay trên văn bản thuần (không cần thẻ HTML)."""
+    s = line.strip()
+    if not s or len(s) > 110:
+        return False
+    # 1. Dạng đánh số mục: "1. What Is Christmas..." hoặc "2) Best Places..."
+    if re.match(r"^\d+[\.\)]\s+\S", s):
+        return True
+    # 2. Câu hỏi ngắn làm tiêu đề mục
+    if s.endswith("?") and len(s.split()) <= 15:
+        return True
+    # 3. Dòng tiêu đề ngắn (<= 12 từ) không kết thúc bằng dấu chấm/phẩy/hai chấm
+    if len(s.split()) <= 12 and s[-1] not in ".,;:!":
+        return True
+    return False
+
+
 def clean_content_for_accessibility(raw_content):
-    """Lọc bỏ hoàn toàn ảnh, nút bấm giao diện web, HTML, URL dài -> chỉ giữ nội dung bài viết."""
+    """Tách rõ từng khối ('heading' hoặc 'body') từ cả HTML lẫn văn bản thuần."""
     if not raw_content:
         return []
 
+    raw_items = []  # list of (kind, text)
+
     if "<" in raw_content and ">" in raw_content:
         soup = BeautifulSoup(raw_content, "html.parser")
-        # Nếu tìm thấy đúng thẻ thân bài #postBody -> chỉ giữ lại đúng phần bên trong nó
         post_body = soup.find(id="postBody") or soup.find(class_=re.compile(r"\bpost-body\b"))
         if post_body:
-             soup = post_body
+            soup = post_body
 
-        # Xóa thẻ media, script và nút bấm
         for tag in soup(["img", "figure", "figcaption", "picture", "svg", "video", "audio",
                          "iframe", "script", "style", "noscript", "button", "nav", "header", "footer", "aside"]):
             tag.decompose()
-
-        # Xóa các khối giao diện thừa của theme Blogger (breadcrumb, tiêu đề lặp, nút Save, nhãn)
         for div in soup.find_all(class_=re.compile(r"(brdCmb|pDesc|pInf|pTtl|pLbls|bm-button|post-header|post-footer|share)", re.I)):
             div.decompose()
 
-        blocks = []
-        for elem in soup.find_all(["h2", "h3", "h4", "p", "li"]):
-            if elem.find(["p", "h2", "h3", "h4"]):
+        for br in soup.find_all("br"):
+            br.replace_with("\n")
+        for h in soup.find_all(["h2", "h3", "h4"]):
+            h.insert_before("\n__HEADING__")
+            h.insert_after("\n")
+        for blk in soup.find_all(["p", "div", "li", "blockquote", "tr"]):
+            blk.insert_before("\n")
+            blk.insert_after("\n")
+
+        for line in soup.get_text(" ").splitlines():
+            line = line.strip()
+            if not line:
                 continue
-            txt = elem.get_text(" ", strip=True)
-            if txt:
-                blocks.append(txt)
-
-        if not blocks:
-            blocks = [line.strip() for line in soup.get_text("\n").splitlines() if line.strip()]
+            if line.startswith("__HEADING__"):
+                raw_items.append(("heading", line.replace("__HEADING__", "", 1).strip()))
+            else:
+                raw_items.append(("auto", line))
     else:
-        blocks = [line.strip() for line in raw_content.splitlines() if line.strip()]
+        for line in raw_content.splitlines():
+            line = line.strip()
+            if line:
+                raw_items.append(("auto", line))
 
-    cleaned_blocks = []
-    for b in blocks:
+    cleaned = []
+    for kind, b in raw_items:
         b = html.unescape(b)
         b = re.sub(r"https?://\S+", "", b)
         b = b.replace("|", ", ")
         b = re.sub(r"[#*_`~>]+", " ", b)
         b = re.sub(r"\s+", " ", b).strip()
+        b = re.sub(r"\s+([.,!?;:])", r"\1", b)
         if len(b) < 2:
             continue
+
+        detected_kind = "heading" if (kind == "heading" or is_heading_line(b)) else "body"
         if b[-1] not in ".!?":
             b += "."
-        cleaned_blocks.append(b)
+        cleaned.append((detected_kind, b))
 
-    return cleaned_blocks
+    return cleaned
 
 
 def group_chunks(blocks, max_chars=1400):
-    """Gom các đoạn nhỏ thành nhóm ~1400 ký tự để edge-tts đọc ổn định dù bài rất dài."""
+    """Tách riêng Heading (để nhấn giọng + nghỉ rõ), chỉ gom các đoạn Body liền kề."""
     chunks = []
-    current = ""
-    for b in blocks:
-        if len(current) + len(b) + 1 <= max_chars:
-            current = (current + " " + b).strip()
+    current_body = ""
+
+    for kind, text in blocks:
+        if kind == "heading":
+            if current_body:
+                chunks.append(("body", current_body))
+                current_body = ""
+            chunks.append(("heading", text))
         else:
-            if current:
-                chunks.append(current)
-            current = b
-    if current:
-        chunks.append(current)
+            if len(current_body) + len(text) + 1 <= max_chars:
+                current_body = (current_body + " " + text).strip()
+            else:
+                if current_body:
+                    chunks.append(("body", current_body))
+                current_body = text
+
+    if current_body:
+        chunks.append(("body", current_body))
     return chunks
 
 
@@ -119,19 +155,25 @@ async def synthesize_chunks(title, chunks, tmp_dir):
     os.makedirs(tmp_dir, exist_ok=True)
     audio_files = []
 
-    # Chunk 0: Đọc Tiêu đề bài viết
+    # 1. Đọc Tiêu đề bài viết (chậm rõ, cao độ ấm, nghỉ 0.8s)
     title_text = title.strip()
     if title_text and title_text[-1] not in ".!?":
         title_text += "."
     title_mp3 = os.path.join(tmp_dir, "part_000_title.mp3")
-    await edge_tts.Communicate(title_text, VOICE_NAME, rate=VOICE_RATE).save(title_mp3)
-    audio_files.append(("speech", title_mp3, 0.8))  # Nghỉ 0.8s sau tiêu đề
+    await edge_tts.Communicate(title_text, VOICE_NAME, rate="-8%", pitch="+2Hz").save(title_mp3)
+    audio_files.append(("speech", title_mp3, 0.8))
 
-    # Các đoạn nội dung chính
-    for idx, chunk in enumerate(chunks, start=1):
+    # 2. Đọc lần lượt Đề mục và Nội dung với tốc độ & khoảng nghỉ riêng
+    for idx, (kind, text) in enumerate(chunks, start=1):
         out_mp3 = os.path.join(tmp_dir, f"part_{idx:03d}.mp3")
-        await edge_tts.Communicate(chunk, VOICE_NAME, rate=VOICE_RATE).save(out_mp3)
-        audio_files.append(("speech", out_mp3, 0.45))  # Nghỉ 0.45s giữa các đoạn
+        if kind == "heading":
+            # Đề mục: đọc chậm hơn nhẹ (-9%) + nâng nhẹ tông (+2Hz) cho nổi bật, nghỉ 0.55s sau đề mục
+            await edge_tts.Communicate(text, VOICE_NAME, rate="-9%", pitch="+2Hz").save(out_mp3)
+            audio_files.append(("speech", out_mp3, 0.55))
+        else:
+            # Nội dung chính: tốc độ tự nhiên dễ nghe (-4%), nghỉ 0.4s
+            await edge_tts.Communicate(text, VOICE_NAME, rate="-4%", pitch="+0Hz").save(out_mp3)
+            audio_files.append(("speech", out_mp3, 0.4))
 
     return audio_files
 
