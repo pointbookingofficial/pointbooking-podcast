@@ -1,3 +1,4 @@
+import html
 import os
 import re
 import json
@@ -49,20 +50,25 @@ def slugify(text):
 
 
 def clean_content_for_accessibility(raw_content):
-    """Lọc bỏ hoàn toàn ảnh, HTML, URL dài, ký tự kỹ thuật -> chỉ giữ văn bản dễ nghe."""
+    """Lọc bỏ hoàn toàn ảnh, nút bấm giao diện web, HTML, URL dài -> chỉ giữ nội dung bài viết."""
     if not raw_content:
         return []
 
-    # Nếu nội dung là HTML -> dùng BeautifulSoup bóc tách sạch
     if "<" in raw_content and ">" in raw_content:
         soup = BeautifulSoup(raw_content, "html.parser")
-        for tag in soup(["img", "figure", "figcaption", "picture", "svg", "video", "audio", "iframe", "script", "style", "noscript"]):
+
+        # Xóa thẻ media, script và nút bấm
+        for tag in soup(["img", "figure", "figcaption", "picture", "svg", "video", "audio",
+                         "iframe", "script", "style", "noscript", "button", "nav", "header", "footer", "aside"]):
             tag.decompose()
 
+        # Xóa các khối giao diện thừa của theme Blogger (breadcrumb, tiêu đề lặp, nút Save, nhãn)
+        for div in soup.find_all(class_=re.compile(r"(brdCmb|pDesc|pInf|pTtl|pLbls|bm-button|post-header|post-footer|share)", re.I)):
+            div.decompose()
+
         blocks = []
-        for elem in soup.find_all(["h1", "h2", "h3", "h4", "p", "li"]):
-            # Bỏ qua thẻ lồng nhau để tránh đọc trùng
-            if elem.find(["p", "h1", "h2", "h3", "h4"]):
+        for elem in soup.find_all(["h2", "h3", "h4", "p", "li"]):
+            if elem.find(["p", "h2", "h3", "h4"]):
                 continue
             txt = elem.get_text(" ", strip=True)
             if txt:
@@ -75,14 +81,13 @@ def clean_content_for_accessibility(raw_content):
 
     cleaned_blocks = []
     for b in blocks:
-        # Xóa đường dẫn URL trần (http://... / https://...) để AI không đọc "h-t-t-p-s..."
+        b = html.unescape(b)
         b = re.sub(r"https?://\S+", "", b)
-        # Xóa markdown/ký tự thừa
-        b = re.sub(r"[#*_`~>|]+", " ", b)
+        b = b.replace("|", ", ")
+        b = re.sub(r"[#*_`~>]+", " ", b)
         b = re.sub(r"\s+", " ", b).strip()
         if len(b) < 2:
             continue
-        # Đảm bảo kết thúc câu có dấu chấm để AI tự ngắt nghỉ tự nhiên
         if b[-1] not in ".!?":
             b += "."
         cleaned_blocks.append(b)
