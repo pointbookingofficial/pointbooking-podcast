@@ -8,7 +8,7 @@
     <atom:link href="https://pointbookingofficial.github.io/pointbooking-podcast/feed.xml" rel="self" type="application/rss+xml" />
     <itunes:author>Point Booking Official</itunes:author>
     <itunes:explicit>false</itunes:explicit>
-    <itunes:image href="https://pointbookingofficial.github.io/pointbooking-podcast/cover.jpg" />
+    <itunes:image href="https://pointbookingofficial.github.io/pointbooking-podcast/covers/channel-cover.jpg" />
     <itunes:owner>
       <itunes:name>Point Booking Official</itunes:name>
       <itunes:email>pointbookingofficial@gmail.com</itunes:email>
@@ -34,7 +34,7 @@ Don't forget to subscribe or follow the Point Booking Travel Show on your favori
 
 #TravelPodcast #DaNang #VietnamTravel #PointBooking #TravelGuide #PodcastShowNotes</description>
       <guid isPermaLink="false">pointbooking-audio-2490226821950563043</guid>
-      <pubDate>Sun, 06 Dec 2026 15:39:49 +0000</pubDate>
+      <pubDate>Sun, 06 Dec 2026 16:17:34 +0000</pubDate>
       <enclosure url="https://github.com/pointbookingofficial/pointbooking-podcast/releases/download/podcast-2026/2490226821950563043-christmas-in-da-nang-2026-markets-lights-events.mp3" length="492524" type="audio/mpeg" />
       <itunes:duration>62</itunes:duration>
       <itunes:explicit>false</itunes:explicit>
