@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 # =======================================================
 PAGES_BASE_URL = "https://pointbookingofficial.github.io/pointbooking-podcast"
 CHANNEL_COVER_SOURCE_URL = "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgedsDdqBRSfGhyu7HYwhitEhK3iJjRyy2_MrOEyOy9GHzILf-IShLfzqmD4HS-bbWGWH-Mcr7W9Y17Vp9aoFuc19msLW5mlcIlyuBSF8oC_OU1XHXBQ2EkLFmw6_78G7KHYrsHTME2qSdhqntBnBVC8smw5th0SjdJ_dhgRGA84zGgEIbsV8QkON0lJ7e5/w640-h640/banner-postcast.png"
+CHANNEL_COVER_REL_PATH = "covers/channel-cover.jpg"  # Gom ảnh bìa kênh vào chung thư mục covers/
 
 PODCAST_TITLE = "Point Booking Travel Audio Guides"
 PODCAST_AUTHOR = "Point Booking Official"
@@ -28,7 +29,7 @@ PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # <-- Điền Gmail thật đ�
 PODCAST_DESC = "Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam."
 
 VOICE_NAME = "en-US-AvaNeural"
-MP3_BITRATE = "64k"             # Lưu ở Releases rất rộng nên giữ 64k cho giọng ấm mượt (hoặc đổi 48k nếu muốn nhẹ hơn)
+MP3_BITRATE = "64k"
 COVER_SIZE = 1400
 FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_REG_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -78,13 +79,15 @@ def download_image_bytes(url):
     return None
 
 
-def ensure_channel_cover(cover_path="cover.jpg"):
+def ensure_channel_cover(cover_path=CHANNEL_COVER_REL_PATH):
     if os.path.exists(cover_path):
         return
-    os.makedirs(os.path.dirname(cover_path), exist_ok=True)
+    parent_dir = os.path.dirname(cover_path)
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
     raw_bytes = download_image_bytes(CHANNEL_COVER_SOURCE_URL)
     if not raw_bytes:
-        print("⚠️ Không tải được ảnh Cloudinary làm cover.jpg")
+        print("⚠️ Không tải được ảnh bìa kênh từ CHANNEL_COVER_SOURCE_URL")
         return
     tmp_raw = "tmp_channel_cover_raw"
     with open(tmp_raw, "wb") as f:
@@ -308,7 +311,6 @@ def build_final_mp3(audio_items, output_mp3, tmp_dir):
 
 
 def upload_mp3_to_github_release(mp3_path, asset_name):
-    """Đẩy file MP3 vào GitHub Releases (không tốn dung lượng Git/GitHub Pages)."""
     token = os.environ["GITHUB_TOKEN"]
     repo = os.environ["GITHUB_REPOSITORY"]
     tag = f"podcast-{datetime.now(timezone.utc).year}"
@@ -319,7 +321,6 @@ def upload_mp3_to_github_release(mp3_path, asset_name):
         "X-GitHub-Api-Version": "2022-11-28"
     }
 
-    # 1. Lấy Release theo năm (hoặc tạo mới nếu chưa có)
     rel_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
     rel_res = requests.get(rel_url, headers=headers, timeout=20)
 
@@ -344,13 +345,11 @@ def upload_mp3_to_github_release(mp3_path, asset_name):
 
     release_id = release_data["id"]
 
-    # 2. Nếu file cùng tên đã tồn tại trong Release -> xóa cũ trước khi up mới
     for asset in release_data.get("assets", []):
         if asset.get("name") == asset_name:
             del_url = f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}"
             requests.delete(del_url, headers=headers, timeout=20)
 
-    # 3. Upload file MP3 lên Release
     upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={quote(asset_name)}"
     upload_headers = {
         "Authorization": f"Bearer {token}",
@@ -373,12 +372,15 @@ def update_podcast_rss(feed_path, episode):
     ET.register_namespace("atom", ATOM_NS)
 
     feed_url = f"{PAGES_BASE_URL.rstrip('/')}/feed.xml"
-    channel_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/covers/channel-cover.jpg"
+    channel_cover_url = f"{PAGES_BASE_URL.rstrip('/')}/{CHANNEL_COVER_REL_PATH}"
 
     if os.path.exists(feed_path):
         tree = ET.parse(feed_path)
         rss = tree.getroot()
         channel = rss.find("channel")
+        img_el = channel.find(f"{{{ITUNES_NS}}}image")
+        if img_el is not None:
+            img_el.set("href", channel_cover_url)
     else:
         rss = ET.Element("rss", {"version": "2.0"})
         channel = ET.SubElement(rss, "channel")
@@ -436,8 +438,9 @@ def main():
         description = html.unescape(str(payload.get("description", "")).strip() or title)
         full_content = str(payload.get("full_content", "")).strip()
         image_url = str(payload.get("image_url", "")).strip()
-            print(f"DEBUG image_url nhận từ Sheet: '{image_url}'")
-        ensure_channel_cover("covers/channel-cover.jpg")
+        print(f"DEBUG image_url nhận từ Sheet: '{image_url}'")
+
+        ensure_channel_cover(CHANNEL_COVER_REL_PATH)
 
         slug = slugify(title)
         ep_cover_rel = f"covers/{post_id}-{slug}.jpg"
@@ -451,11 +454,7 @@ def main():
         chunks = group_chunks(blocks, max_chars=1400)
         tmp_dir = "tmp_audio"
         audio_items = asyncio.run(synthesize_chunks(title, chunks, tmp_dir))
-        
-        img_el = channel.find(f"{{{ITUNES_NS}}}image")
-            if img_el is not None:
-                img_el.set("href", channel_cover_url)
-                
+
         mp3_filename = f"{post_id}-{slug}.mp3"
         local_mp3_path = f"tmp_episodes/{mp3_filename}"
         build_final_mp3(audio_items, local_mp3_path, tmp_dir)
@@ -464,7 +463,6 @@ def main():
         duration_sec = int(round(mp3_info.info.length))
         file_size = os.path.getsize(local_mp3_path)
 
-        # Upload MP3 thẳng lên GitHub Releases (không lưu vào Repo Git)
         audio_url = upload_mp3_to_github_release(local_mp3_path, mp3_filename)
 
         preview_text = " ".join(text for _, text in blocks[:8])[:2500]
