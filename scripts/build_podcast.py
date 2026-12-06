@@ -16,10 +16,10 @@ from mutagen.mp3 import MP3
 # =======================================================
 # CẤU HÌNH KÊNH PODCAST CỦA BẠN (SỬA CHO ĐÚNG TÊN GITHUB)
 # =======================================================
-PAGES_BASE_URL = "https://TEN_GITHUB_CUA_BAN.github.io/pointbooking-podcast"
+PAGES_BASE_URL = "https://pointbookingofficial.github.io/pointbooking-podcast"
 PODCAST_TITLE = "Point Booking Travel Audio Guides"
 PODCAST_AUTHOR = "Point Booking Official"
-PODCAST_EMAIL = "contact@pointbookingofficial.com"  # Email quản trị RSS (Apple Podcasts yêu cầu)
+PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # Email quản trị RSS (Apple Podcasts yêu cầu)
 PODCAST_DESC = "Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam."
 VOICE_NAME = "en-US-AvaNeural"  # Hoặc "en-US-AndrewNeural" (giọng Nam)
 VOICE_RATE = "-5%"              # Hơi chậm nhẹ cho người khiếm thị dễ nghe
