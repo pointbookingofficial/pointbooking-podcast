@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0">
+  <channel>
+    <title>Point Booking Official | Travel Audio Guides</title>
+    <link>https://pointbookingofficial.github.io/pointbooking-podcast</link>
+    <description>Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam.</description>
+    <language>en-us</language>
+    <atom:link href="https://pointbookingofficial.github.io/pointbooking-podcast/feed.xml" rel="self" type="application/rss+xml" />
+    <itunes:author>Point Booking Official</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:image href="https://pointbookingofficial.github.io/pointbooking-podcast/covers/channel-cover.jpg" />
+    <itunes:owner>
+      <itunes:name>Point Booking Official</itunes:name>
+      <itunes:email>pointbookingofficial@gmail.com</itunes:email>
+    </itunes:owner>
+    <itunes:category text="Society &amp; Culture">
+      <itunes:category text="Places &amp; Travel" />
+    </itunes:category>
+    <item>
+      <title>Christmas in Da Nang 2026: Markets, Lights &amp; Events</title>
+      <link>https://www.pointbookingofficial.com/2026/12/christmas-in-da-nang-2026.html</link>
+      <description>Welcome to another episode of the Point Booking Travel Show! 🎧✈️ In today's episode, we're sweeping you away to Vietnam's breathtaking central coast to experience the festive magic of Christmas in Da Nang 2026! 🌊🛵 Swap snowy streets and freezing temperatures for tropical sea breezes, radiant Han River views, and warm coastal hospitality. Discover how this dynamic destination combines beloved international holiday traditions with local culture to create an unforgettable Christmas getaway.
+
+What You'll Discover:
+📍 Danang Christmas Market 2026: Get all the details on the 4th edition at Ariyana Convention Centre (Dec 3–6), featuring 70+ local booths, live choirs, fire shows, and seasonal delights.
+✨ Tropical Holiday Atmosphere: How to experience illuminated tree-lighting ceremonies, decorated beachfront cafés, and festive dining along the coast.
+💡 Exploring Beyond the City: Essential recommendations for evening river walks, local church services, and visiting nearby lantern-lit Hoi An during the holidays.
+
+Episode Resources &amp; Itinerary:
+🔗 Read the comprehensive blog guide &amp; travel tips here: https://www.pointbookingofficial.com/2026/12/christmas-in-da-nang-2026.html
+
+Call to Action:
+Don't forget to subscribe/follow the Point Booking Travel Show on your favorite platform! If you loved this episode, please leave us a 5-star review and share it with your fellow travel enthusiasts.
+
+#TravelPodcast #DaNang #VietnamTravel #PointBooking #TravelGuide #PodcastShowNotes</description>
+      <guid isPermaLink="false">pointbooking-audio-2490226821950563043</guid>
+      <pubDate>Sun, 06 Dec 2026 16:53:32 +0000</pubDate>
+      <enclosure url="https://github.com/pointbookingofficial/pointbooking-podcast/releases/download/podcast-2026/2490226821950563043-christmas-in-da-nang-2026-markets-lights-events.mp3" length="9699884" type="audio/mpeg" />
+      <itunes:duration>1212</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:image href="https://pointbookingofficial.github.io/pointbooking-podcast/covers/2490226821950563043-christmas-in-da-nang-2026-markets-lights-events.jpg" />
+    </item>
+  </channel>
+</rss>
