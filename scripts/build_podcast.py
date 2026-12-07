@@ -252,25 +252,60 @@ def group_chunks(blocks, max_chars=1400):
     return chunks
 
 
+async def synthesize_single_tts(text, out_mp3, rate="-4%", pitch="+0Hz", retries=3):
+    """Đọc 1 đoạn văn bản với cơ chế tự thử lại nếu kết nối bị gián đoạn."""
+    for attempt in range(1, retries + 1):
+        try:
+            await edge_tts.Communicate(text, VOICE_NAME, rate=rate, pitch=pitch).save(out_mp3)
+            if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 500:
+                return True
+        except Exception as e:
+            print(f"⚠️ Thử lại TTS lần {attempt}/{retries}: {e}")
+            await asyncio.sleep(1.5)
+    return False
+
+
 async def synthesize_chunks(title, chunks, tmp_dir):
     os.makedirs(tmp_dir, exist_ok=True)
     audio_files = []
 
-    title_text = title.strip()
-    if title_text and title_text[-1] not in ".!?":
-        title_text += "."
-    title_mp3 = os.path.join(tmp_dir, "part_000_title.mp3")
-    await edge_tts.Communicate(title_text, VOICE_NAME, rate="-8%", pitch="+2Hz").save(title_mp3)
-    audio_files.append(("speech", title_mp3, 0.8))
+    # 1. Lời mở đầu + Đọc Tiêu đề bài viết (nghỉ 0.85s trước khi vào thân bài)
+    clean_title = title.strip().rstrip(".")
+    intro_text = f"Welcome to Point Booking Official Travel Audio Guides. Today's article: {clean_title}."
+    title_mp3 = os.path.join(tmp_dir, "part_000_intro_title.mp3")
+    if await synthesize_single_tts(intro_text, title_mp3, rate="-7%", pitch="+1Hz"):
+        audio_files.append(("speech", title_mp3, 0.85))
 
+    # 2. Đọc nội dung chính (phân biệt Đề mục, Câu hỏi, và Đoạn văn)
     for idx, (kind, text) in enumerate(chunks, start=1):
+        await asyncio.sleep(0.3)  # Nghỉ nhẹ tránh bị giới hạn tốc độ khi bài dài 20 phút
         out_mp3 = os.path.join(tmp_dir, f"part_{idx:03d}.mp3")
+
         if kind == "heading":
-            await edge_tts.Communicate(text, VOICE_NAME, rate="-9%", pitch="+2Hz").save(out_mp3)
-            audio_files.append(("speech", out_mp3, 0.55))
+            ok = await synthesize_single_tts(text, out_mp3, rate="-9%", pitch="+2Hz")
+            pause = 0.6
+        elif text.strip().endswith("?"):
+            ok = await synthesize_single_tts(text, out_mp3, rate="-3%", pitch="+2Hz")
+            pause = 0.45
         else:
-            await edge_tts.Communicate(text, VOICE_NAME, rate="-4%", pitch="+0Hz").save(out_mp3)
-            audio_files.append(("speech", out_mp3, 0.4))
+            ok = await synthesize_single_tts(text, out_mp3, rate="-4%", pitch="+0Hz")
+            pause = 0.4
+
+        if ok:
+            audio_files.append(("speech", out_mp3, pause))
+
+    # 3. Lời kết thúc (nghỉ 0.5s cuối file)
+    outro_text = (
+        "Thank you for listening to Point Booking Official Travel Audio Guides. "
+        "You can find the original written article in the episode description, "
+        "and follow our channel for more Central Vietnam travel guides."
+    )
+    outro_mp3 = os.path.join(tmp_dir, "part_999_outro.mp3")
+    if await synthesize_single_tts(outro_text, outro_mp3, rate="-5%", pitch="+1Hz"):
+        audio_files.append(("speech", outro_mp3, 0.5))
+
+    if not audio_files:
+        raise RuntimeError("Không tạo được đoạn audio nào.")
 
     return audio_files
 
