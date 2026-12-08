@@ -23,10 +23,10 @@ PAGES_BASE_URL = "https://pointbookingofficial.github.io/pointbooking-podcast"
 CHANNEL_COVER_SOURCE_URL = "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgedsDdqBRSfGhyu7HYwhitEhK3iJjRyy2_MrOEyOy9GHzILf-IShLfzqmD4HS-bbWGWH-Mcr7W9Y17Vp9aoFuc19msLW5mlcIlyuBSF8oC_OU1XHXBQ2EkLFmw6_78G7KHYrsHTME2qSdhqntBnBVC8smw5th0SjdJ_dhgRGA84zGgEIbsV8QkON0lJ7e5/w640-h640/banner-postcast.png"
 CHANNEL_COVER_REL_PATH = "covers/channel-cover.jpg"  # Gom ảnh bìa kênh vào chung thư mục covers/
 
-PODCAST_TITLE = "Point Booking Official | Travel Audio Guides"
+PODCAST_TITLE = "Point Booking Official | Da Nang Travel Guide"
 PODCAST_AUTHOR = "Point Booking Official"
 PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # <-- Điền Gmail thật để nhận mã OTP từ YouTube/Spotify
-PODCAST_DESC = "Accessible audio travel guides for Da Nang, Hoi An, and Central Vietnam."
+PODCAST_DESC = "Listen to clear, complete audio travel guides for Da Nang, Hoi An, and Central Vietnam.  Discover local itineraries, beaches, cultural highlights, seasonal events, and practical trip-planning tips—thoughtfully narrated for effortless, accessible, screen-free listening by Point Booking Official"
 
 VOICE_NAME = "en-US-AvaNeural"
 MP3_BITRATE = "64k"
