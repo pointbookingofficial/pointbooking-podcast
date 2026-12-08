@@ -400,6 +400,23 @@ def upload_mp3_to_github_release(mp3_path, asset_name):
     return download_url
 
 
+def format_show_notes_for_rss(text):
+    """Chuyển \n thành <br/> và **in đậm** thành <b>...</b> để Apple Podcasts / Spotify xuống dòng chuẩn."""
+    if not text:
+        return ""
+    s = text.strip()
+    if "<br" in s.lower() or "<p>" in s.lower():
+        return s
+
+    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+
+    for marker in ["What You'll Discover:", "Episode Resources", "Call to Action:"]:
+        s = re.sub(r"[ \t]*(" + re.escape(marker) + r")", r"\n\n\1", s)
+    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+
+    return s.replace("\n", "<br/>\n")
+
+
 def update_podcast_rss(feed_path, episode):
     ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd"
     ATOM_NS = "http://www.w3.org/2005/Atom"
@@ -413,9 +430,20 @@ def update_podcast_rss(feed_path, episode):
         tree = ET.parse(feed_path)
         rss = tree.getroot()
         channel = rss.find("channel")
+
+        title_el = channel.find("title")
+        if title_el is not None:
+            title_el.text = PODCAST_TITLE
+
         img_el = channel.find(f"{{{ITUNES_NS}}}image")
         if img_el is not None:
             img_el.set("href", channel_cover_url)
+
+        # Tự động gắn <br/> xuống dòng cho luôn cả 4 tập cũ đã có trong feed.xml
+        for old_item in channel.findall("item"):
+            desc_el = old_item.find("description")
+            if desc_el is not None and desc_el.text:
+                desc_el.text = format_show_notes_for_rss(desc_el.text)
     else:
         rss = ET.Element("rss", {"version": "2.0"})
         channel = ET.SubElement(rss, "channel")
@@ -444,7 +472,7 @@ def update_podcast_rss(feed_path, episode):
     item = ET.Element("item")
     ET.SubElement(item, "title").text = episode["title"]
     ET.SubElement(item, "link").text = episode["link"] or episode["audio_url"]
-    ET.SubElement(item, "description").text = episode["description"]
+    ET.SubElement(item, "description").text = format_show_notes_for_rss(episode["description"])
     ET.SubElement(item, "guid", {"isPermaLink": "false"}).text = episode["guid"]
     ET.SubElement(item, "pubDate").text = episode["pub_date"]
     ET.SubElement(item, "enclosure", {
