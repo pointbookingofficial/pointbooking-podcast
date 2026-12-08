@@ -401,46 +401,57 @@ def upload_mp3_to_github_release(mp3_path, asset_name):
 
 
 def format_show_notes_for_rss(text):
-    """Hàm dùng chung (EN & VI): tự tách dòng, đổi **bold** -> <b>, \n -> <br/> và biến URL thành link bấm được."""
+    """Hàm dùng chung (EN & VI): tách dòng mở đầu (cặp emoji), danh sách, link bấm được và giữ nguyên cụm hashtag."""
     if not text:
         return ""
     s = text.strip()
 
     # Nếu chưa có <br/> hoặc <p> thì mới chạy bước tách dòng và in đậm
     if "<br" not in s.lower() and "<p>" not in s.lower():
-        EMOJI_RE = r"[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0F\u200D\U0001F300-\U0001FAFF\u2600-\u27BF]*"
+        SINGLE_EMOJI = r"(?:[\U0001F300-\U0001FAFF\u2600-\u27BF]\uFE0F?(?:\u200D[\U0001F300-\U0001FAFF\u2600-\u27BF]\uFE0F?)*)"
 
         # 1. Đổi **chữ** thành <b>chữ</b>
         s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
 
-        # 2. Xuống 2 dòng trước các mốc mở đầu phần chính / tài nguyên / CTA
+        # 2. Tách đoạn mở đầu khi có 2 emoji đứng cạnh nhau sau dấu kết thúc câu (. ! ?)
+        #    VD: "Show! 🎧✈️ Are you..." -> "Show! 🎧\n\n✈️ Are you..."
+        s = re.sub(
+            rf"([.!?])[ \t]*({SINGLE_EMOJI})[ \t]*({SINGLE_EMOJI})(?=[ \t]*[^\s\U0001F300-\U0001FAFF\u2600-\u27BF])",
+            r"\1 \2\n\n\3",
+            s
+        )
+
+        # 3. Xuống 2 dòng trước các mốc mục chính (chỉ thêm nếu trước đó chưa xuống dòng)
         for marker in ["What You'll Discover:", "Episode Resources", "Call to Action:", "📌", "🔗"]:
-            s = re.sub(r"[ \t]*(" + re.escape(marker) + r")", r"\n\n\1", s)
+            s = re.sub(r"(?<!\n)[ \t]*(" + re.escape(marker) + r")", r"\n\n\1", s)
 
-        # 3. Quy tắc chung cho MỌI emoji: nếu ngay sau emoji là chữ in đậm <b> -> tự xuống dòng
-        s = re.sub(r"[ \t]*(" + EMOJI_RE + r"[ \t]*<b>)", r"\n\1", s)
+        # 4. MỌI emoji đi liền trước chữ in đậm <b> -> tự xuống dòng
+        s = re.sub(r"(?<!\n)[ \t]*(" + SINGLE_EMOJI + r"[ \t]*<b>)", r"\n\1", s)
 
-        # 4. Trong vùng danh sách: mọi emoji đứng sau dấu kết thúc câu (. ! ? :) -> xuống dòng
+        # 5. Trong vùng danh sách: mọi emoji đứng sau (. ! ? :) đều xuống dòng
         list_start = max(s.find("What You'll Discover:"), s.find("📌"))
         if list_start != -1:
             end_candidates = [idx for idx in [s.find("🔗", list_start), s.find("Episode Resources", list_start)] if idx != -1]
             list_end = min(end_candidates) if end_candidates else len(s)
 
             head = s[:list_start]
-            body_list = re.sub(r"([.!?:])[ \t]+(" + EMOJI_RE + r")", r"\1\n\2", s[list_start:list_end])
+            body_list = re.sub(r"([.!?:])[ \t]+(" + SINGLE_EMOJI + r")", r"\1\n\2", s[list_start:list_end])
             tail = s[list_end:]
             s = head + body_list + tail
 
-        # 5. Xuống 2 dòng sau URL nếu phía sau còn chữ
+        # 6. Xuống 2 dòng sau URL nếu phía sau còn chữ
         s = re.sub(r"(https?://\S+?)[ \t]+(?=[^\s#])", r"\1\n\n", s)
 
-        # 6. Xuống 2 dòng trước cụm #Hashtag đầu tiên
-        s = re.sub(r"[ \t]+(#[A-Za-z0-9_]+)", r"\n\n\1", s, count=1)
+        # 7. Chỉ tách trước cụm #Hashtag nếu dòng đó bắt đầu bằng chữ (không tách lẻ giữa các hashtag)
+        s = re.sub(r"(?m)^([^#\n].*?)[ \t]+(#[A-Za-z0-9_]+)", r"\1\n\n\2", s, count=1)
 
         s = re.sub(r"\n{3,}", "\n\n", s).strip()
         s = s.replace("\n", "<br/>\n")
 
-    # 7. Bọc mọi link https://... thành thẻ <a href="..."> để bấm được trên Apple Podcasts / Spotify
+    # Dọn lại nếu có tập cũ trước đó đã lỡ bị tách lẻ "#TravelPodcast<br/><br/>#DaNang"
+    s = re.sub(r"(#[A-Za-z0-9_]+)(?:<br\s*/?>\s*)+(#)", r"\1 \2", s)
+
+    # 8. Bọc mọi link https://... thành thẻ <a href="..."> để bấm được
     if "<a " not in s.lower():
         def _wrap_link(m):
             raw = m.group(1)
