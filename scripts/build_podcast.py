@@ -401,20 +401,56 @@ def upload_mp3_to_github_release(mp3_path, asset_name):
 
 
 def format_show_notes_for_rss(text):
-    """Chuyển \n thành <br/> và **in đậm** thành <b>...</b> để Apple Podcasts / Spotify xuống dòng chuẩn."""
+    """Hàm dùng chung (EN & VI): tự tách dòng, đổi **bold** -> <b>, \n -> <br/> và biến URL thành link bấm được."""
     if not text:
         return ""
     s = text.strip()
-    if "<br" in s.lower() or "<p>" in s.lower():
-        return s
 
-    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+    # Nếu chưa có <br/> hoặc <p> thì mới chạy bước tách dòng và in đậm
+    if "<br" not in s.lower() and "<p>" not in s.lower():
+        EMOJI_RE = r"[\U0001F300-\U0001FAFF\u2600-\u27BF][\uFE0F\u200D\U0001F300-\U0001FAFF\u2600-\u27BF]*"
 
-    for marker in ["What You'll Discover:", "Episode Resources", "Call to Action:"]:
-        s = re.sub(r"[ \t]*(" + re.escape(marker) + r")", r"\n\n\1", s)
-    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+        # 1. Đổi **chữ** thành <b>chữ</b>
+        s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
 
-    return s.replace("\n", "<br/>\n")
+        # 2. Xuống 2 dòng trước các mốc mở đầu phần chính / tài nguyên / CTA
+        for marker in ["What You'll Discover:", "Episode Resources", "Call to Action:", "📌", "🔗"]:
+            s = re.sub(r"[ \t]*(" + re.escape(marker) + r")", r"\n\n\1", s)
+
+        # 3. Quy tắc chung cho MỌI emoji: nếu ngay sau emoji là chữ in đậm <b> -> tự xuống dòng
+        s = re.sub(r"[ \t]*(" + EMOJI_RE + r"[ \t]*<b>)", r"\n\1", s)
+
+        # 4. Trong vùng danh sách: mọi emoji đứng sau dấu kết thúc câu (. ! ? :) -> xuống dòng
+        list_start = max(s.find("What You'll Discover:"), s.find("📌"))
+        if list_start != -1:
+            end_candidates = [idx for idx in [s.find("🔗", list_start), s.find("Episode Resources", list_start)] if idx != -1]
+            list_end = min(end_candidates) if end_candidates else len(s)
+
+            head = s[:list_start]
+            body_list = re.sub(r"([.!?:])[ \t]+(" + EMOJI_RE + r")", r"\1\n\2", s[list_start:list_end])
+            tail = s[list_end:]
+            s = head + body_list + tail
+
+        # 5. Xuống 2 dòng sau URL nếu phía sau còn chữ
+        s = re.sub(r"(https?://\S+?)[ \t]+(?=[^\s#])", r"\1\n\n", s)
+
+        # 6. Xuống 2 dòng trước cụm #Hashtag đầu tiên
+        s = re.sub(r"[ \t]+(#[A-Za-z0-9_]+)", r"\n\n\1", s, count=1)
+
+        s = re.sub(r"\n{3,}", "\n\n", s).strip()
+        s = s.replace("\n", "<br/>\n")
+
+    # 7. Bọc mọi link https://... thành thẻ <a href="..."> để bấm được trên Apple Podcasts / Spotify
+    if "<a " not in s.lower():
+        def _wrap_link(m):
+            raw = m.group(1)
+            clean_url = raw.rstrip(".,;:!?)")
+            trailing = raw[len(clean_url):]
+            return f'<a href="{clean_url}">{clean_url}</a>{trailing}'
+
+        s = re.sub(r'(https?://[^\s<>"\']+)', _wrap_link, s)
+
+    return s
 
 
 def update_podcast_rss(feed_path, episode):
