@@ -26,7 +26,7 @@ CHANNEL_COVER_REL_PATH = "covers/channel-cover.jpg"  # Gom ảnh bìa kênh vào
 PODCAST_TITLE = "Point Booking Official | Da Nang Travel Guide"
 PODCAST_AUTHOR = "Point Booking Official"
 PODCAST_EMAIL = "pointbookingofficial@gmail.com"  # <-- Điền Gmail thật để nhận mã OTP từ YouTube/Spotify
-PODCAST_DESC = "Listen to clear, complete audio travel guides for Da Nang, Hoi An, and Central Vietnam.  Discover local itineraries, beaches, cultural highlights, seasonal events, and practical trip-planning tips—thoughtfully narrated for effortless, accessible, screen-free listening by Point Booking Official"
+PODCAST_DESC = "Explore Da Nang, Hoi An, and Central Vietnam through informative and easy-to-follow audio travel guides by Point Booking Official. Discover travel itineraries, beautiful beaches, local food, cultural attractions, transportation tips, seasonal events, hidden gems, and practical travel advice. Whether you're planning your first visit or looking for new experiences, enjoy thoughtfully narrated travel stories and helpful destination guides anytime, anywhere — perfect for accessible, screen-free listening."
 
 VOICE_NAME = "en-US-AvaNeural"
 MP3_BITRATE = "64k"
